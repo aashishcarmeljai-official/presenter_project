@@ -6,7 +6,7 @@ from dataclasses import replace
 from pptx import Presentation as PptxPresentation
 from pptx.util import Inches, Pt
 from pptx.dml.color import RGBColor
-from pptx.enum.text import PP_ALIGN
+from pptx.enum.text import PP_ALIGN, MSO_ANCHOR
 from pptx.enum.shapes import MSO_SHAPE
 from pptx.oxml import parse_xml
 from pptx.oxml.ns import qn, nsdecls
@@ -1254,13 +1254,26 @@ class MainWindow(QMainWindow):
 
         cSld.insert(0, new_bg)
 
-    def _add_mismatch_error_textbox(self, slide):
+    # SlideRenderer.render positions its text container at a fixed 60px
+    # margin on a 1280x720 canvas -- at the standard 96 DPI that maps to
+    # 0.625in on any slide size, so this reproduces that same margin here.
+    _EXPORT_TEXT_MARGIN_IN = 0.625
+
+    def _text_area_box(self, ppt):
+        margin = Inches(self._EXPORT_TEXT_MARGIN_IN)
+        left = margin
+        top = margin
+        width = ppt.slide_width - (2 * margin)
+        height = ppt.slide_height - (2 * margin)
+        return left, top, width, height
+
+    def _add_mismatch_error_textbox(self, ppt, slide):
         # Mirrors the on-screen renderer's behavior when primary/secondary
         # line counts don't match, instead of silently mangling the slide.
-        error_box = slide.shapes.add_textbox(
-            Inches(0.5), Inches(3.0),
-            Inches(12.33), Inches(1.5),
-        )
+        left, top, width, height = self._text_area_box(ppt)
+
+        error_box = slide.shapes.add_textbox(left, top, width, height)
+        error_box.text_frame.vertical_anchor = MSO_ANCHOR.MIDDLE
 
         paragraph = error_box.text_frame.paragraphs[0]
         paragraph.text = (
@@ -1274,6 +1287,7 @@ class MainWindow(QMainWindow):
 
     def _add_slide_text(
         self,
+        ppt,
         slide,
         primary_lines,
         secondary_lines,
@@ -1283,13 +1297,15 @@ class MainWindow(QMainWindow):
         if not primary_lines and not secondary_lines:
             return
 
-        textbox = slide.shapes.add_textbox(
-            Inches(0.5), Inches(1.0),
-            Inches(12.33), Inches(5.5),
-        )
+        left, top, width, height = self._text_area_box(ppt)
+
+        textbox = slide.shapes.add_textbox(left, top, width, height)
 
         text_frame = textbox.text_frame
         text_frame.word_wrap = True
+        # Vertically center the whole block within the full-slide text
+        # area, matching the renderer's QVBoxLayout(AlignCenter).
+        text_frame.vertical_anchor = MSO_ANCHOR.MIDDLE
 
         first_paragraph = True
         last_index = len(primary_lines) - 1
@@ -1381,10 +1397,11 @@ class MainWindow(QMainWindow):
                 ]
 
                 if len(primary_lines) != len(secondary_lines):
-                    self._add_mismatch_error_textbox(slide)
+                    self._add_mismatch_error_textbox(ppt, slide)
                     continue
 
                 self._add_slide_text(
+                    ppt,
                     slide,
                     primary_lines,
                     secondary_lines,
