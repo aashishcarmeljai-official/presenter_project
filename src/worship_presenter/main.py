@@ -1293,8 +1293,21 @@ class MainWindow(QMainWindow):
         secondary_lines,
         primary_style,
         secondary_style,
+        arrangement="primary_top",
     ):
-        if not primary_lines and not secondary_lines:
+        show_primary = arrangement in (
+            "primary_top",
+            "secondary_top",
+            "primary_only",
+        )
+
+        show_secondary = arrangement in (
+            "primary_top",
+            "secondary_top",
+            "secondary_only",
+        )
+
+        if not show_primary and not show_secondary:
             return
 
         left, top, width, height = self._text_area_box(ppt)
@@ -1303,43 +1316,63 @@ class MainWindow(QMainWindow):
 
         text_frame = textbox.text_frame
         text_frame.word_wrap = True
-        # Vertically center the whole block within the full-slide text
-        # area, matching the renderer's QVBoxLayout(AlignCenter).
         text_frame.vertical_anchor = MSO_ANCHOR.MIDDLE
 
         first_paragraph = True
-        last_index = len(primary_lines) - 1
 
-        for index, (primary_line, secondary_line) in enumerate(
-            zip(primary_lines, secondary_lines)
-        ):
-            for content, style in (
-                (primary_line, primary_style),
-                (secondary_line, secondary_style),
+        def add_paragraph(content, style):
+            nonlocal first_paragraph
+
+            if first_paragraph:
+                paragraph = text_frame.paragraphs[0]
+                first_paragraph = False
+            else:
+                paragraph = text_frame.add_paragraph()
+
+            paragraph.text = content
+            paragraph.alignment = PP_ALIGN.CENTER
+
+            font = paragraph.font
+            font.name = style.font_family
+            font.size = Pt(style.font_size)
+            font.bold = style.bold
+            font.italic = style.italic
+            self._set_font_color(font, style.font_color)
+
+        # Both languages visible
+        if show_primary and show_secondary:
+
+            last_index = len(primary_lines) - 1
+
+            for index, (primary_line, secondary_line) in enumerate(
+                zip(primary_lines, secondary_lines)
             ):
-                if first_paragraph:
-                    paragraph = text_frame.paragraphs[0]
-                    first_paragraph = False
+
+                if arrangement == "primary_top":
+                    add_paragraph(primary_line, primary_style)
+                    add_paragraph(secondary_line, secondary_style)
+
                 else:
-                    paragraph = text_frame.add_paragraph()
+                    add_paragraph(secondary_line, secondary_style)
+                    add_paragraph(primary_line, primary_style)
 
-                paragraph.text = content
-                paragraph.alignment = PP_ALIGN.CENTER
+                if index != last_index:
+                    spacer = text_frame.add_paragraph()
+                    spacer.font.size = Pt(12)
 
-                font = paragraph.font
-                font.name = style.font_family
-                font.size = Pt(style.font_size)
-                font.bold = style.bold
-                font.italic = style.italic
-                self._set_font_color(font, style.font_color)
+        # Primary only
+        elif show_primary:
 
-            # Small spacer between line-pairs, but not after the last one --
-            # mirrors the vertical stack of primary/secondary label pairs in
-            # SlideRenderer.render.
-            if index != last_index:
-                spacer = text_frame.add_paragraph()
-                spacer.font.size = Pt(12)
+            for line in primary_lines:
+                add_paragraph(line, primary_style)
 
+        # Secondary only
+        elif show_secondary:
+
+            for line in secondary_lines:
+                add_paragraph(line, secondary_style)
+
+    
     def create_powerpoint(self, file_path):
         from PySide6.QtWidgets import QMessageBox
 
@@ -1383,23 +1416,45 @@ class MainWindow(QMainWindow):
                     ppt, slide, background, temp_image_paths
                 )
 
-                # Apply the same per-line text-case transform as the live
-                # renderer (upper/lower/sentence/title), which the old
-                # export path never applied.
+                # Get the selected display arrangement
+                arrangement = getattr(
+                    self.global_defaults,
+                    "display_arrangement",
+                    "primary_top"
+                )
+
+                # Determine which languages should be displayed
+                show_primary = arrangement in (
+                    "primary_top",
+                    "secondary_top",
+                    "primary_only",
+                )
+
+                show_secondary = arrangement in (
+                    "primary_top",
+                    "secondary_top",
+                    "secondary_only",
+                )
+
+                # Prepare Primary language lines
                 primary_lines = [
                     apply_text_case(line, primary_style.case)
                     for line in slide_data.primary.content.splitlines()
-                ]
+                ] if show_primary else []
 
+                # Prepare Secondary language lines
                 secondary_lines = [
                     apply_text_case(line, secondary_style.case)
                     for line in slide_data.secondary.content.splitlines()
-                ]
+                ] if show_secondary else []
 
-                if len(primary_lines) != len(secondary_lines):
-                    self._add_mismatch_error_textbox(ppt, slide)
-                    continue
+                # Check line counts only when both languages are visible
+                if show_primary and show_secondary:
+                    if len(primary_lines) != len(secondary_lines):
+                        self._add_mismatch_error_textbox(ppt, slide)
+                        continue
 
+                # Add text using the selected arrangement
                 self._add_slide_text(
                     ppt,
                     slide,
@@ -1407,8 +1462,10 @@ class MainWindow(QMainWindow):
                     secondary_lines,
                     primary_style,
                     secondary_style,
+                    arrangement,
                 )
 
+            # Save PowerPoint file
             ppt.save(file_path)
 
             QMessageBox.information(
@@ -1425,6 +1482,7 @@ class MainWindow(QMainWindow):
             )
 
         finally:
+            # Remove temporary background images
             for path in temp_image_paths:
                 try:
                     os.remove(path)

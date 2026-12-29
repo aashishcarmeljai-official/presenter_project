@@ -23,7 +23,7 @@ SETTINGS_FILE = os.path.join(
 )
 
 
-def save_presenter_settings(global_defaults, presentation):
+def save_presenter_settings(global_defaults, presentation, default_display_arrangement):
     data = {
         "primary_style": {
             "font_family": global_defaults.primary_style.font_family,
@@ -41,6 +41,7 @@ def save_presenter_settings(global_defaults, presentation):
             "italic": global_defaults.secondary_style.italic,
             "case": global_defaults.secondary_style.case,
         },
+        "default_display_arrangement": default_display_arrangement,
         "beginning": [
             item.token for item in presentation.beginning.items
         ],
@@ -58,7 +59,7 @@ def save_presenter_settings(global_defaults, presentation):
 
 def load_presenter_settings(global_defaults, presentation):
     if not os.path.exists(SETTINGS_FILE):
-        return
+        return "primary_top"
 
     with open(SETTINGS_FILE, "r", encoding="utf-8") as file:
         data = json.load(file)
@@ -84,13 +85,19 @@ def load_presenter_settings(global_defaults, presentation):
         for token in data.get("end", [])
     ]
 
+    # Read the new key, or fall back to the old key for compatibility.
+    return data.get(
+        "default_display_arrangement",
+        data.get("display_arrangement", "primary_top")
+    )
+
 class PresenterDefaultsWindow(QDialog):
-    def __init__(self, global_defaults, presentation, parent=None):
+    def __init__(self, global_defaults, presentation, default_display_arrangement, parent=None):
         super().__init__(parent)
 
         self.global_defaults = global_defaults
         self.presentation = presentation
-
+        self.default_display_arrangement = default_display_arrangement
         self.setWindowTitle("Presenter Defaults")
         self.resize(600, 500)
 
@@ -213,8 +220,47 @@ class PresenterDefaultsWindow(QDialog):
             )
         )
 
+        # -------------------------
+        # DISPLAY SETTINGS
+        # -------------------------
+        display_tab = QWidget()
+        display_layout = QFormLayout(display_tab)
+
+        self.display_arrangement = QComboBox()
+
+        display_options = [
+            ("Primary above Secondary", "primary_top"),
+            ("Secondary above Primary", "secondary_top"),
+            ("Primary Language Only", "primary_only"),
+            ("Secondary Language Only", "secondary_only"),
+        ]
+
+        for label, value in display_options:
+            self.display_arrangement.addItem(label, value)
+
+        current_arrangement = self.display_arrangement.findData(
+            self.default_display_arrangement
+        )
+
+        self.display_arrangement.setCurrentIndex(
+            current_arrangement if current_arrangement >= 0 else 0
+        )
+
+        display_layout.addRow(
+            "Language Arrangement:",
+            self.display_arrangement
+        )
+
+        display_layout.addRow(
+            QLabel(
+                "Choose which languages appear on the projected slides "
+                "and their display order."
+            )
+        )
+
         tabs.addTab(formatting_tab, "Formatting Defaults")
         tabs.addTab(order_tab, "Slide Order Defaults")
+        tabs.addTab(display_tab, "Display Settings")
 
         layout.addWidget(tabs)
 
@@ -265,6 +311,10 @@ class PresenterDefaultsWindow(QDialog):
         secondary.bold = self.secondary_bold.isChecked()
         secondary.italic = self.secondary_italic.isChecked()
         secondary.case = self.secondary_case.currentData()
+
+        self.global_defaults.display_arrangement = (
+            self.display_arrangement.currentData()
+        )
 
         self.presentation.beginning.items = [
             SequenceItem(token=token.strip())

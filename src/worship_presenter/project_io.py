@@ -66,6 +66,10 @@ def defaults_from_dict(data):
         primary_style=Style(**data["primary_style"]),
         secondary_style=Style(**data["secondary_style"]),
         background=Background(**data["background"]),
+        display_arrangement=data.get(
+            "display_arrangement",
+            "primary_top"
+        ),
     )
 
 

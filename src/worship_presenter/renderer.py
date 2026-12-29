@@ -129,60 +129,102 @@ class SlideRenderer:
         layout = QVBoxLayout(content)
         layout.setAlignment(Qt.AlignCenter)
 
+        
+        # Get the global display arrangement
+        arrangement = getattr(
+            global_defaults,
+            "display_arrangement",
+            "primary_top"
+        )
+
+        # Determine which languages should be displayed
+        show_primary = arrangement in (
+            "primary_top",
+            "secondary_top",
+            "primary_only",
+        )
+
+        show_secondary = arrangement in (
+            "primary_top",
+            "secondary_top",
+            "secondary_only",
+        )
+
+        # Prepare text lines only for the languages being displayed
         primary_lines = [
             apply_text_case(line, primary_style.case)
             for line in slide.primary.content.splitlines()
-        ]
+        ] if show_primary else []
 
         secondary_lines = [
             apply_text_case(line, secondary_style.case)
             for line in slide.secondary.content.splitlines()
-        ]
+        ] if show_secondary else []
 
-        # Safety check
-        if len(primary_lines) != len(secondary_lines):
-            error = QLabel(
-                "ERROR: Primary and Secondary language "
-                "line counts do not match."
-            )
+        # Check line counts only when both languages are visible
+        if show_primary and show_secondary:
+            if len(primary_lines) != len(secondary_lines):
+                error = QLabel(
+                    "ERROR: Primary and Secondary language "
+                    "line counts do not match."
+                )
 
-            error.setStyleSheet(
-                "color: red; font-size: 30px;"
-            )
+                error.setStyleSheet(
+                    "color: red; font-size: 30px;"
+                )
 
-            error.setAlignment(Qt.AlignCenter)
+                error.setAlignment(Qt.AlignCenter)
 
-            layout.addWidget(error)
+                layout.addWidget(error)
 
-            return widget
+                return widget
 
-        for primary, secondary in zip(
-            primary_lines,
-            secondary_lines,
-        ):
-            primary_label = QLabel(primary)
-            secondary_label = QLabel(secondary)
+        # Display both languages
+        if show_primary and show_secondary:
 
-            self.apply_style(
-                primary_label,
-                primary_style,
-            )
+            for primary, secondary in zip(
+                primary_lines,
+                secondary_lines,
+            ):
+                primary_label = QLabel(primary)
+                secondary_label = QLabel(secondary)
 
-            self.apply_style(
-                secondary_label,
-                secondary_style,
-            )
+                self.apply_style(primary_label, primary_style)
+                self.apply_style(secondary_label, secondary_style)
 
-            primary_label.setAlignment(
-                Qt.AlignCenter
-            )
+                primary_label.setAlignment(Qt.AlignCenter)
+                secondary_label.setAlignment(Qt.AlignCenter)
 
-            secondary_label.setAlignment(
-                Qt.AlignCenter
-            )
+                if arrangement == "primary_top":
+                    layout.addWidget(primary_label)
+                    layout.addWidget(secondary_label)
 
-            layout.addWidget(primary_label)
-            layout.addWidget(secondary_label)
+                else:
+                    layout.addWidget(secondary_label)
+                    layout.addWidget(primary_label)
+
+        # Display only Primary
+        elif show_primary:
+
+            for primary in primary_lines:
+                primary_label = QLabel(primary)
+
+                self.apply_style(primary_label, primary_style)
+                primary_label.setAlignment(Qt.AlignCenter)
+
+                layout.addWidget(primary_label)
+
+        # Display only Secondary
+        elif show_secondary:
+
+            for secondary in secondary_lines:
+                secondary_label = QLabel(secondary)
+
+                self.apply_style(secondary_label, secondary_style)
+                secondary_label.setAlignment(Qt.AlignCenter)
+
+                layout.addWidget(secondary_label)
+
 
         return widget
 

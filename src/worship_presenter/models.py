@@ -70,3 +70,4 @@ class GlobalDefaults:
     primary_style: Style = field(default_factory=lambda: Style(font_size=36))
     secondary_style: Style = field(default_factory=lambda: Style(font_size=30))
     background: Background = field(default_factory=Background)
+    display_arrangement: str = "primary_top"
