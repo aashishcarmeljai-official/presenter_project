@@ -63,9 +63,14 @@ class MainWindow(QMainWindow):
         self.presentation = Presentation()
 
         # Load saved presenter defaults
-        load_presenter_settings(
+        self.default_display_arrangement = load_presenter_settings(
             self.global_defaults,
             self.presentation
+        )
+
+        # Apply the application default to the initial empty project.
+        self.global_defaults.display_arrangement = (
+            self.default_display_arrangement
         )
 
         self.sequence_window = None
@@ -187,6 +192,58 @@ class MainWindow(QMainWindow):
         type_layout.addStretch()
 
         editor_layout.addLayout(type_layout)
+
+        # -----------------------------------------------------
+        # DISPLAY ARRANGEMENT
+        # -----------------------------------------------------
+
+        display_layout = QHBoxLayout()
+
+        display_label = QLabel("Display Arrangement:")
+
+        self.display_arrangement_combo = QComboBox()
+
+        self.display_arrangement_combo.addItem(
+            "Primary Above Secondary",
+            "primary_top"
+        )
+
+        self.display_arrangement_combo.addItem(
+            "Secondary Above Primary",
+            "secondary_top"
+        )
+
+        self.display_arrangement_combo.addItem(
+            "Primary Only",
+            "primary_only"
+        )
+
+        self.display_arrangement_combo.addItem(
+            "Secondary Only",
+            "secondary_only"
+        )
+
+        # Show the current project's arrangement.
+        arrangement_index = self.display_arrangement_combo.findData(
+            self.global_defaults.display_arrangement
+        )
+
+        if arrangement_index >= 0:
+            self.display_arrangement_combo.setCurrentIndex(
+                arrangement_index
+            )
+
+        self.update_project_arrangement_button = QPushButton(
+            "Update Project Default"
+        )
+
+        display_layout.addWidget(display_label)
+        display_layout.addWidget(self.display_arrangement_combo)
+        display_layout.addWidget(
+            self.update_project_arrangement_button
+        )
+
+        editor_layout.addLayout(display_layout)
 
         # -----------------------------------------------------
         # STYLE: CUSTOM TOGGLE + SAVE-AS-DEFAULT
@@ -457,6 +514,10 @@ class MainWindow(QMainWindow):
 
         self.type_combo.currentIndexChanged.connect(
             self.update_slide_type
+        )
+
+        self.update_project_arrangement_button.clicked.connect(
+            self.update_project_display_arrangement
         )
 
         self.save_button.clicked.connect(
@@ -833,6 +894,23 @@ class MainWindow(QMainWindow):
             )
 
     # =========================================================
+    # DISPLAY ARRANGEMENT
+    # =========================================================
+
+    def update_project_display_arrangement(self):
+        arrangement = self.display_arrangement_combo.currentData()
+
+        if not arrangement:
+            return
+
+        self.global_defaults.display_arrangement = arrangement
+
+        self.statusBar().showMessage(
+            "Project display arrangement updated. Save the project to keep this change.",
+            5000,
+        )
+
+    # =========================================================
     # CUSTOM-FORMATTING TOGGLES
     # =========================================================
 
@@ -1090,6 +1168,16 @@ class MainWindow(QMainWindow):
             self.presentation = presentation
             self.current_project_path = file_path
 
+            # Update the display arrangement dropdown for this project.
+            arrangement_index = self.display_arrangement_combo.findData(
+                self.global_defaults.display_arrangement
+            )
+
+            if arrangement_index >= 0:
+                self.display_arrangement_combo.setCurrentIndex(
+                    arrangement_index
+                )
+
             # Close any open sequence editor.
             if self.sequence_window is not None:
                 self.sequence_window.close()
@@ -1161,10 +1249,16 @@ class MainWindow(QMainWindow):
         dialog = PresenterDefaultsWindow(
             self.global_defaults,
             self.presentation,
+            self.default_display_arrangement,
             self
         )
 
         if dialog.exec():
+            # Update the application-wide display arrangement.
+            self.default_display_arrangement = (
+                dialog.default_display_arrangement
+            )
+
             self._load_primary_style(
                 self.global_defaults.primary_style
             )

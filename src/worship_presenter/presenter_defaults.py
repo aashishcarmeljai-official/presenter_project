@@ -56,7 +56,6 @@ def save_presenter_settings(global_defaults, presentation, default_display_arran
     with open(SETTINGS_FILE, "w", encoding="utf-8") as file:
         json.dump(data, file, indent=4)
 
-
 def load_presenter_settings(global_defaults, presentation):
     if not os.path.exists(SETTINGS_FILE):
         return "primary_top"
@@ -312,7 +311,7 @@ class PresenterDefaultsWindow(QDialog):
         secondary.italic = self.secondary_italic.isChecked()
         secondary.case = self.secondary_case.currentData()
 
-        self.global_defaults.display_arrangement = (
+        self.default_display_arrangement = (
             self.display_arrangement.currentData()
         )
 
@@ -336,7 +335,8 @@ class PresenterDefaultsWindow(QDialog):
 
         save_presenter_settings(
             self.global_defaults,
-            self.presentation
+            self.presentation,
+            self.default_display_arrangement
         )
 
         self.accept()
